@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoldenHour — Ambulance driver</title><link rel="stylesheet" href="/common.css"></head><body>
+<header><div class="logo">Golden<b>Hour</b> · Driver</div><div id="nav"></div></header>
+<div class="wrap"><div class="card"><h3>I am ambulance</h3><select id="who"></select> <span class="mut" id="live">connecting…</span></div><div id="out"></div></div>
+<script src="/common.js"></script><script>
+$('nav').innerHTML=NAV;let S=null,me=location.hash.slice(1);
+const NEXT={DISPATCHED:'Proceed to the crash scene',ON_SCENE:'On scene — stabilise the patient',TRANSPORTING:'Patient on board — drive to the hospital',AT_HOSPITAL:'Handed over'};
+const nav=(la,ln)=>`https://www.google.com/maps/dir/?api=1&destination=${la},${ln}`;
+function draw(){
+ if(!S)return;const sel=$('who');
+ if(sel.options.length!==S.ambulances.length){sel.innerHTML=S.ambulances.map(a=>`<option>${esc(a.id)}</option>`).join('');if(me)sel.value=me}
+ me=sel.value;location.hash=me;
+ const i=S.incidents.find(x=>x.ambulance===me&&!['AT_HOSPITAL','CLOSED'].includes(x.status)),h=i&&S.hospitals.find(x=>x.id===i.hospital);
+ if(!i){$('out').innerHTML='<div class="card"><div class="big">🟢 Standing by</div><div class="mut">No active assignment. You will be alerted here the moment a crash is assigned to you.</div></div>';return}
+ $('out').innerHTML=`<div class="card"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <span class="mut">Incident #${i.id}</span>
+  <div class="big" style="margin:8px 0">${esc(NEXT[i.status]||i.status)}</div>
+  <div class="row"><span>Occupants</span><b>${i.occupants}</b></div><div class="row"><span>Vehicle</span><b>${esc(i.vehicle||'car')}</b></div>
+  <div class="row"><span>Impact</span><b>${i.g} g</b></div><div class="row"><span>ETA to scene</span><b>${i.etaMin??'–'} min${i.routeSource==='road'?' (road)':''}</b></div>
+  <div class="row"><span>Take patient to</span><b>${esc(i.hospitalName)||'—'}${i.hospitalKm!=null?' · '+i.hospitalKm+' km':''}</b></div>
+  <h3 style="margin-top:12px">Pre-arrival brief</h3><div>${(i.brief.risks||[]).map(r=>'⚠ '+esc(r)).join('<br>')}</div><div class="mut">${esc(i.brief.hospitalPrealert)}</div>
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a href="${nav(i.lat,i.lng)}" target="_blank" rel="noopener"><button>🧭 Navigate to scene</button></a>
+  ${h?`<a href="${nav(h.lat,h.lng)}" target="_blank" rel="noopener"><button class="alt">🏥 Navigate to hospital</button></a>`:''}</div></div>`}
+$('who').onchange=()=>{me=$('who').value;draw()};
+const es=new EventSource('/api/stream');es.onmessage=e=>{S=JSON.parse(e.data);$('live').textContent='● live';draw()};es.onerror=()=>$('live').textContent='reconnecting…';
+</script></body></html>

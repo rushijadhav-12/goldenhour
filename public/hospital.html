@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoldenHour — Hospital</title><link rel="stylesheet" href="/common.css"></head><body>
+<header><div class="logo">Golden<b>Hour</b> · Hospital</div><div id="nav"></div></header>
+<div class="wrap"><div class="card"><h3>Hospital</h3><select id="who"></select> <span class="mut" id="live">connecting…</span></div><div id="ready"></div><div id="inc"></div></div>
+<script src="/common.js"></script><script>
+$('nav').innerHTML=NAV;let S=null,me=location.hash.slice(1);
+const LBL={DISPATCHED:'Ambulance heading to scene',ON_SCENE:'Being treated at scene',TRANSPORTING:'EN ROUTE TO YOU — prepare now',AT_HOSPITAL:'Arrived'};
+const PREP={CRITICAL:'Activate trauma team · theatre on standby · blood products ready',SEVERE:'Trauma bay · imaging (CT) on standby · surgeon on call',MODERATE:'ER triage bay · standard assessment'};
+function draw(){
+ if(!S)return;const sel=$('who');
+ if(sel.options.length!==S.hospitals.length||[...sel.options].some((o,k)=>o.value!==S.hospitals[k].id)){sel.innerHTML=S.hospitals.map(h=>`<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');if(me)sel.value=me}
+ me=sel.value;location.hash=me;const h=S.hospitals.find(x=>x.id===me);if(!h)return;
+ $('ready').innerHTML=`<div class="card"><h3>Readiness (you control this)</h3>
+  <div class="row"><span>Trauma level ${h.level}${h.estimated?' <span class="mut">(estimated)</span>':''}</span><span></span></div>
+  <div class="row"><span>Free trauma / ER bays</span><span><button class="alt" onclick="upd({bays:${Math.max(0,h.bays-1)}})">−</button> <b class="big">${h.bays}</b> <button class="alt" onclick="upd({bays:${h.bays+1}})">+</button></span></div>
+  <div class="row"><span>Blood stock available</span><button class="${h.blood?'':'alt'}" onclick="upd({blood:${!h.blood}})">${h.blood?'✔ Yes':'✘ No'}</button></div>
+  <div class="mut" style="margin-top:6px">Ambulance dispatch uses these numbers to choose where to send patients.</div></div>`;
+ const list=S.incidents.filter(i=>i.hospital===me&&['DISPATCHED','ON_SCENE','TRANSPORTING','AT_HOSPITAL'].includes(i.status));
+ $('inc').innerHTML=`<div class="card"><h3>Incoming patients (${list.filter(i=>i.status!=='AT_HOSPITAL').length})</h3>`+(list.length?list.map(i=>`<div class="row" style="align-items:flex-start"><div><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <b>#${i.id}</b> · ${i.occupants} occupant(s) · ${esc(i.vehicle||'car')}<br>
+  <span class="mut">🚑 ${esc(i.ambulance)} · ${i.hospitalKm!=null?i.hospitalKm+' km from scene':''}</span><br><small>${esc(PREP[i.severity])}</small></div><b style="text-align:right">${esc(LBL[i.status])}</b></div>`).join(''):'<div class="mut">No incoming patients.</div>')+'<div class="mut" style="margin-top:8px">Prep suggestions are prototype guidance, not clinical protocol.</div></div>'}
+window.upd=b=>post('/api/hospitals/'+me,b);$('who').onchange=()=>{me=$('who').value;draw()};
+const es=new EventSource('/api/stream');es.onmessage=e=>{S=JSON.parse(e.data);$('live').textContent='● live';draw()};es.onerror=()=>$('live').textContent='reconnecting…';
+</script></body></html>

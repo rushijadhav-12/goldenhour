@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GoldenHour — Crash Response Platform</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#16181d;--mut:#5d636e;--line:#e2e0da;--red:#d62839;--grn:#1b9e5a;--blu:#2563eb;--amb:#e08a00}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b22;--ink:#f1f2f5;--mut:#9aa1ad;--line:#2a2e38;--red:#ff4d5e;--grn:#35c47c;--blu:#6b9bff;--amb:#ffb02e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+.logo{font-weight:800;font-size:19px}.logo b{color:var(--red)}
+.live{font-size:12px;color:var(--grn);font-weight:700}
+main{display:grid;grid-template-columns:340px 1fr 320px;gap:14px;padding:14px;height:calc(100vh - 58px)}
+@media(max-width:1000px){main{grid-template-columns:1fr;height:auto}#map{height:380px}}
+.col{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h3{margin:0 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+label{display:block;font-size:13px;color:var(--mut);margin-top:8px}
+input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:var(--red);color:#fff;margin-top:10px;width:100%}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}button.sm{width:auto;padding:4px 9px;margin:0;font-size:12px}
+#map{border-radius:14px;border:1px solid var(--line);min-height:300px}
+.inc{border-left:4px solid var(--blu);padding:8px 10px;margin-bottom:8px;background:var(--bg);border-radius:8px;font-size:13px}
+.inc.CRITICAL{border-color:var(--red)}.inc.SEVERE{border-color:var(--amb)}
+.pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--line)}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
+#cd{position:fixed;inset:0;background:#d62839ee;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:2000;text-align:center;padding:20px}
+#cd .n{font-size:110px;font-weight:800;line-height:1}#cd button{background:#fff;color:#d62839;width:min(360px,90%);font-size:18px;padding:16px;margin-top:14px}#cd button.g{background:transparent;color:#fff;border:2px solid #fff}
+#dcap{position:fixed;top:66px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:700;display:none;z-index:900;max-width:90%;text-align:center}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:999}
+</style></head><body>
+<header><div class="logo">Golden<b>Hour</b> <span style="font-weight:400;color:var(--mut);font-size:13px">Crash Response Platform</span></div><div style="font-size:13px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><a href="/help.html">⛑ First aid</a><a href="/driver.html">🚑 Driver</a><a href="/hospital.html">🏥 Hospital</a><a href="/analytics.html">📊 Analytics</a><span class="live" id="live">● connecting…</span></div></header>
+<main>
+<div class="col">
+ <div class="card"><h3>Report / detect a crash</h3>
+  <div style="font-size:13px;color:var(--mut)">Click the map to set the crash location, or use your GPS.</div>
+  <label>Latitude<input id="lat" type="number" step="any"></label>
+  <label>Longitude<input id="lng" type="number" step="any"></label>
+  <label>Impact force: <b id="gv">70</b> g<input id="g" type="range" min="20" max="150" value="70"></label>
+  <label>Occupants<input id="occ" type="number" min="1" max="8" value="2"></label>
+  <label>Vehicle<select id="veh"><option>car</option><option>two-wheeler</option><option>truck</option><option>bus</option><option>pedestrian</option><option>other</option></select></label>
+  <div style="font-size:13px;margin-top:8px"><label><input type="checkbox" id="unbelted" style="width:auto"> No seatbelt / helmet</label><label><input type="checkbox" id="rollover" style="width:auto"> Vehicle rolled over</label><label><input type="checkbox" id="trapped" style="width:auto"> Someone is trapped</label><label><input type="checkbox" id="noAirbag" style="width:auto"> Airbag did not open</label></div>
+  <a href="tel:112" style="display:block;text-align:center;margin-top:10px;font-weight:800;color:var(--red)">📞 Real emergency? Call 112</a>
+  <button id="sos" style="font-size:16px;padding:14px">🆘 SOS — use my live location</button>
+  <div id="result" style="font-size:13px;margin:8px 0"></div>
+  <button id="send" class="alt">🚨 Send crash alert</button>
+  <button class="alt" id="gps">📍 Use my GPS</button>
+  <button class="alt" id="simdet">📱 Simulate phone crash detection (20 s cancel window)</button>
+  <button class="alt" id="demo">🎬 Run demo scenario</button>
+  <button class="alt" id="sensor">📱 Enable phone crash detection</button>
+  <div id="sensorMsg" style="font-size:12px;color:var(--mut);margin-top:6px"></div>
+ </div>
+ <div class="card"><h3>Incidents</h3><div id="incs"><span style="color:var(--mut)">No incidents yet.</span></div>
+  <button class="alt" id="reset">Reset demo data</button></div>
+</div>
+<div id="map"></div>
+<div class="col">
+ <div class="card"><h3>Live metrics (simulated)</h3><div id="metrics"></div></div>
+ <div class="card"><h3>Ambulance fleet</h3><div id="fleet"></div></div>
+ <div class="card"><h3>Trauma readiness</h3><div id="hosp"></div></div>
+</div>
+</main><div id="toast"></div><div id="dcap"></div>
+<div id="cd"><div style="font-size:22px;font-weight:700">⚠ CRASH DETECTED</div><div class="n" id="cdn">20</div><div>Sending emergency alert automatically. Are you OK?</div><button id="cdcancel">I'M OK — CANCEL</button><button class="g" id="cdnow">SEND HELP NOW</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const map=L.map('map').setView([18.5204,73.8567],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const mk={amb:{},hosp:{},inc:{},rt:{},rtTry:{}};let lastState=null;let pick=null,first=true;
+const icon=(t,c)=>L.divIcon({html:`<div style="background:${c};color:#fff;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;border:2px solid #fff;box-shadow:0 1px 4px #0006">${t}</div>`,className:'',iconSize:[28,28]});
+map.on('click',e=>{$('lat').value=e.latlng.lat.toFixed(5);$('lng').value=e.latlng.lng.toFixed(5);
+ if(pick)map.removeLayer(pick);pick=L.marker(e.latlng).addTo(map)});
+$('g').oninput=()=>$('gv').textContent=$('g').value;
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3500)};
+const flags=()=>Object.fromEntries(['unbelted','rollover','trapped','noAirbag'].map(k=>[k,$(k).checked]));
+async function send(src){
+ const body={lat:+$('lat').value,lng:+$('lng').value,g:+$('g').value,occupants:+$('occ').value,vehicle:$('veh').value,source:src||'manual',...flags()};
+ if(!$('lat').value||!$('lng').value)return toast('Click the map or use GPS to set a location');
+ const r=await fetch('/api/crash',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json();
+ toast(r.ok?`${j.severity}: ambulance ${j.ambulance||'none free'}, ETA ${j.etaMin??'–'} min → ${j.hospitalName||'no hospital'}`:j.error);
+}
+async function sos(source){
+ if(!navigator.geolocation)return toast('GPS not available in this browser');
+ const b=$('sos'),lbl='🆘 SOS — use my live location';b.textContent='Locating you…';
+ navigator.geolocation.getCurrentPosition(async p=>{
+  const lat=p.coords.latitude,lng=p.coords.longitude;
+  $('lat').value=lat.toFixed(5);$('lng').value=lng.toFixed(5);map.setView([lat,lng],13);b.textContent='Finding hospital & ambulance…';
+  try{const r=await fetch('/api/sos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat,lng,g:+$('g').value,occupants:+$('occ').value,vehicle:$('veh').value,source,...flags()})});
+   const j=await r.json();if(!r.ok)return toast(j.error);
+   $('result').innerHTML=`<b>${j.severity}</b> — help is on the way<br>🏥 ${esc(j.hospitalName)||'no hospital with free bay'}${j.hospitalKm!=null?' ('+j.hospitalKm+' km)':''}<br>🚑 ${j.ambulance?j.ambulance+' ('+j.ambulanceKm+' km '+(j.routeSource==='road'?'by road':'est.')+', ETA '+j.etaMin+' min)':'all units busy — queued by priority'}`+(j.hospSource!=='openstreetmap'?'<br><small style="color:var(--amb)">⚠ Live hospital lookup unavailable: simulated hospitals shown.</small>':'');
+  }catch(e){toast('Network error')}finally{b.textContent=lbl}
+ },e=>{b.textContent=lbl;toast('Could not get GPS: '+e.message)},{enableHighAccuracy:true,timeout:15000});
+}
+$('sos').onclick=()=>sos('sos-gps');
+// ---- Crash detected: 20 s "I'm OK" window before alerting (prevents false alarms) ----
+window.COUNTDOWN=20;window.DEMO_GAP=2500;let cdTimer=null,actx=null;
+function beep(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.2)}catch(e){}}
+function stopCd(){clearInterval(cdTimer);cdTimer=null;$('cd').style.display='none'}
+function detected(g){
+ if(cdTimer)return;$('g').value=g;$('gv').textContent=g;let n=window.COUNTDOWN;$('cd').style.display='flex';$('cdn').textContent=n;beep();
+ if(navigator.vibrate)navigator.vibrate([300,200,300]);
+ cdTimer=setInterval(()=>{n--;if(n<=0){stopCd();sos('phone-sensor')}else{$('cdn').textContent=n;beep()}},1000);
+}
+$('cdcancel').onclick=()=>{stopCd();toast('Alert cancelled — glad you are OK')};
+$('cdnow').onclick=()=>{stopCd();sos('phone-sensor')};
+$('simdet').onclick=()=>detected(95);
+// ---- One-click demo: fills the fleet, then a CRITICAL call jumps the queue ----
+$('demo').onclick=async()=>{
+ if(!lastState)return toast('Waiting for server…');
+ const c=map.getCenter(),n=lastState.ambulances.length+2,say=t=>{$('dcap').textContent=t;$('dcap').style.display='block'};
+ for(let k=1;k<=n;k++){
+  const last=k===n,g=last?125:k===n-1?50:(k%2?50:95);
+  say(last?`Crash ${k}: CRITICAL — all ambulances busy. Watch it jump the queue.`:k===n-1?`Crash ${k}: moderate — no free ambulance, queued`:`Crash ${k}: ${g>=90?'severe':'moderate'} — nearest ambulance dispatched`);
+  await fetch('/api/crash',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat:c.lat+(Math.random()-.5)*.05,lng:c.lng+(Math.random()-.5)*.05,g,occupants:1+k%3,vehicle:['car','two-wheeler','truck','bus','pedestrian'][k%5],source:'demo'})});
+  await new Promise(r=>setTimeout(r,window.DEMO_GAP));
+ }
+ say('Queued cases are dispatched automatically as ambulances free up — most severe first.');setTimeout(()=>{$('dcap').style.display='none'},9000);
+};
+$('send').onclick=()=>send();
+$('gps').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{$('lat').value=p.coords.latitude.toFixed(5);$('lng').value=p.coords.longitude.toFixed(5);map.setView([p.coords.latitude,p.coords.longitude],14)},()=>toast('GPS denied')):toast('No GPS');
+$('reset').onclick=async()=>{let k=null;try{k=sessionStorage.getItem('adminKey')}catch(e){}
+ let r=await fetch('/api/reset',{method:'POST',headers:k?{'x-admin-key':k}:{}});
+ if(r.status===401){k=prompt('Admin key required:');if(k){try{sessionStorage.setItem('adminKey',k)}catch(e){}r=await fetch('/api/reset',{method:'POST',headers:{'x-admin-key':k}})}}
+ toast(r.ok?'Demo data reset':'Reset failed')};
+// Real browser crash detection via DeviceMotion (phones)
+$('sensor').onclick=async()=>{
+ if(!window.DeviceMotionEvent)return $('sensorMsg').textContent='Motion sensors not available on this device.';
+ if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')return;
+ let cool=0;addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a)return;
+  const g=Math.hypot(a.x,a.y,a.z)/9.81;if(g>4&&Date.now()>cool){cool=Date.now()+60000;detected(Math.min(150,Math.round(g*15)))}});
+ $('sensorMsg').textContent='Monitoring… a spike above 4 g starts a 20 s countdown, then alerts automatically.'};
+async function drawRoute(i){
+ if(mk.rt[i.id]||(mk.rtTry[i.id]||0)>Date.now()-3000)return;mk.rtTry[i.id]=Date.now();
+ try{const r=await fetch('/api/incidents/'+i.id+'/route');if(!r.ok)return;const j=await r.json();
+  mk.rt[i.id]=[L.polyline(j.toScene,{color:'#2563eb',weight:5,opacity:.8}).addTo(map)];
+  if(j.toHospital)mk.rt[i.id].push(L.polyline(j.toHospital,{color:'#1b9e5a',weight:5,opacity:.8,dashArray:'8 8'}).addTo(map))}catch(e){}
+}
+const gh=i=>{if(['AT_HOSPITAL','CLOSED'].includes(i.status))return '✅ Handed over / closed';
+ const s=Math.max(0,3600-Math.floor((Date.now()-i.createdAt)/1000));
+ return `⏱ <b data-gh="${+i.createdAt}">${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</b> left in golden hour`};
+setInterval(()=>document.querySelectorAll('[data-gh]').forEach(e=>{const s=Math.max(0,3600-Math.floor((Date.now()-e.dataset.gh)/1000));e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}),1000);
+function render(s){
+ lastState=s;
+ const dn=s.incidents.filter(i=>i.dispatchSec!=null),avg=f=>dn.length?(dn.reduce((t,i)=>t+f(i),0)/dn.length).toFixed(1):'–';
+ $('metrics').innerHTML=`<div class="row"><span>Incidents</span><b>${s.incidents.length}</b></div><div class="row"><span>Avg time to dispatch</span><b>${avg(i=>i.dispatchSec)} s</b></div><div class="row"><span>Avg ambulance ETA</span><b>${avg(i=>i.etaMin)} min</b></div><div class="row"><span>Waiting for a unit</span><b>${s.incidents.filter(i=>i.status==='WAITING_FOR_UNIT').length}</b></div>`;
+ $('live').textContent='● live';
+ Object.keys(mk.hosp).forEach(id=>{if(!s.hospitals.find(h=>h.id===id)){map.removeLayer(mk.hosp[id]);delete mk.hosp[id]}});
+ Object.keys(mk.amb).forEach(id=>{if(!s.ambulances.find(a=>a.id===id)){map.removeLayer(mk.amb[id]);delete mk.amb[id]}});
+ s.hospitals.forEach(h=>{if(!mk.hosp[h.id])mk.hosp[h.id]=L.marker([h.lat,h.lng],{icon:L.divIcon({html:'<div style="background:#1b9e5a;color:#fff;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;font:800 22px system-ui;border:2px solid #fff">H</div>',className:'',iconSize:[30,30]}),zIndexOffset:1000}).addTo(map).bindTooltip(esc(h.name));});
+ s.ambulances.forEach(a=>{if(!mk.amb[a.id])mk.amb[a.id]=L.marker([a.lat,a.lng],{icon:L.divIcon({html:icon('🚑','#2563eb').options.html,className:'',iconSize:[28,28],iconAnchor:[34,30]})}).addTo(map).bindTooltip(a.id);
+  mk.amb[a.id].setLatLng([a.lat,a.lng])});
+ const open=s.incidents.filter(i=>i.status!=='CLOSED'&&i.status!=='AT_HOSPITAL');
+ Object.keys(mk.inc).forEach(id=>{if(!open.find(i=>i.id==id)){map.removeLayer(mk.inc[id]);delete mk.inc[id]}});
+ Object.keys(mk.rt).forEach(id=>{if(!open.find(i=>i.id==id)){mk.rt[id].forEach(l=>map.removeLayer(l));delete mk.rt[id]}});
+ open.forEach(i=>{if(i.status!=='WAITING_FOR_UNIT')drawRoute(i)});
+ open.forEach(i=>{if(!mk.inc[i.id])mk.inc[i.id]=L.marker([i.lat,i.lng],{icon:icon('!','#d62839')}).addTo(map).bindTooltip('Incident #'+i.id)});
+ if(first&&s.hospitals.length){map.fitBounds(s.hospitals.map(h=>[h.lat,h.lng]),{padding:[40,40],maxZoom:14});first=false}
+ $('fleet').innerHTML=s.ambulances.map(a=>`<div class="row"><b>${a.id}</b><span class="pill">${a.status.replace('_',' ')}</span></div>`).join('');
+ $('hosp').innerHTML=s.hospitals.map(h=>`<div class="row"><div><b>${esc(h.name)}</b><br><small>Level ${h.level} · blood ${h.blood?'✔':'✘'}${h.estimated?' · est.':''}</small></div>
+  <div>${h.bays} bays <button class="sm alt" onclick="bay('${h.id}',${h.bays+1})">+</button><button class="sm alt" onclick="bay('${h.id}',${Math.max(0,h.bays-1)})">−</button></div></div>`).join('');
+ $('incs').innerHTML=s.incidents.length?s.incidents.map(i=>`<div class="inc ${i.severity}"><b>#${i.id} ${i.severity}</b> <span class="pill">${i.status.replace(/_/g,' ')}</span><br>
+  ${i.g} g · ${i.occupants} occupant(s) · via ${esc(i.source)}<br>${gh(i)}<br>🚑 ${i.ambulance||'none'} · ETA ${i.etaMin??'–'} min${i.routeSource==='road'?' (road)':''} · 🏥 ${esc(i.hospitalName)||'–'}<br>
+  <small style="color:var(--mut)">${i.brief.risks.join('; ')}. ${esc(i.brief.hospitalPrealert)}.</small></div>`).join(''):'<span style="color:var(--mut)">No incidents yet.</span>';
+}
+window.bay=(id,b)=>fetch('/api/hospitals/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bays:b})});
+const es=new EventSource('/api/stream');es.onmessage=e=>render(JSON.parse(e.data));es.onerror=()=>$('live').textContent='● reconnecting…';
+</script></body></html>

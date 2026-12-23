@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: goldenhour
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: ADMIN_KEY
+        generateValue: true   # needed for Reset / sample-data buttons on the public site

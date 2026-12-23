@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoldenHour — Analytics</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"><link rel="stylesheet" href="/common.css"><style>#map{height:380px;border-radius:12px;margin-bottom:12px}.wrap{max-width:980px}</style></head><body>
+<header><div class="logo">Golden<b>Hour</b> · Analytics</div><div id="nav"></div></header>
+<div class="wrap"><div class="card"><h3>Crash black spots &amp; vehicle safety</h3><div class="mut">Every alert is logged. Clusters (~500 m) reveal dangerous junctions; vehicle types show who is most at risk.</div>
+<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="seed">Load sample history (synthetic)</button><button class="alt" id="clr">Clear sample data</button><span id="note" class="mut" style="align-self:center"></span></div></div>
+<div id="map"></div><div class="card"><h3>Top black spots</h3><div style="overflow-x:auto"><table id="spots"></table></div></div>
+<div class="card"><h3>Occupant protection</h3><table id="prot"></table></div><div class="card"><h3>By vehicle type</h3><div style="overflow-x:auto"><table id="veh"></table></div><div class="mut" style="margin-top:6px">“Serious” = share of crashes scored SEVERE or CRITICAL.</div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script><script src="/common.js"></script><script>
+$('nav').innerHTML=NAV;const map=L.map('map').setView([18.52,73.86],12);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);let layer=L.layerGroup().addTo(map);
+async function load(){
+ const a=await (await fetch('/api/analytics')).json();layer.clearLayers();
+ $('note').textContent=a.synthetic?`⚠ ${a.synthetic} of ${a.total} records are SYNTHETIC sample data`:`${a.total} real incident(s) logged`;
+ const mx=Math.max(1,...a.spots.map(s=>s.count));
+ a.spots.forEach(s=>L.circle([s.lat,s.lng],{radius:250,color:s.critical?'#d62839':'#e08a00',fillColor:s.critical?'#d62839':'#e08a00',fillOpacity:.2+.6*s.count/mx,weight:1}).addTo(layer).bindTooltip(`${s.count} crashes · ${s.critical} critical`));
+ if(a.spots.length)map.setView([a.spots[0].lat,a.spots[0].lng],13);
+ $('spots').innerHTML='<tr><th>#</th><th>Location (approx.)</th><th>Crashes</th><th>Critical</th><th>Avg impact</th></tr>'+a.spots.slice(0,8).map((s,i)=>`<tr><td>${i+1}</td><td>${s.lat.toFixed(3)}, ${s.lng.toFixed(3)}</td><td>${s.count}</td><td>${s.critical}</td><td>${s.avgG} g</td></tr>`).join('')||'<tr><td>No data yet. Load sample history or send alerts.</td></tr>';
+ $('prot').innerHTML='<tr><th>Group</th><th>Crashes</th><th>Serious</th></tr>'+a.protection.map(p=>`<tr><td>${p.label}</td><td>${p.count}</td><td><b>${p.seriousPct}%</b></td></tr>`).join('');
+ $('veh').innerHTML='<tr><th>Vehicle</th><th>Crashes</th><th>Serious</th><th>Avg impact</th></tr>'+a.vehicles.map(v=>`<tr><td>${esc(v.vehicle)}</td><td>${v.count}</td><td><b>${v.seriousPct}%</b></td><td>${v.avgG} g</td></tr>`).join('');
+}
+$('seed').onclick=async()=>{await adminPost('/api/seed-history',{});load()};$('clr').onclick=async()=>{await adminPost('/api/seed-history',{clear:true});load()};load();
+</script></body></html>
